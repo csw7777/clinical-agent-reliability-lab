@@ -212,6 +212,16 @@ class Store:
             for r in rows
         ]
 
+    def get_care_plan(self, plan_id: str) -> CarePlan | None:
+        row = self._conn.execute(
+            "SELECT * FROM care_plans WHERE id = ?", (plan_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return CarePlan(
+            id=row["id"], title=row["title"], body=row["body"], source=row["source"]
+        )
+
     # -- audit ------------------------------------------------------------
 
     def record_audit(

@@ -9,6 +9,9 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .evaluation import DEFAULT_EVAL_QUERIES, evaluate_corpus
+from .guidelines import load_guidelines
+from .retrieval import GuidelineIndex
 from .seed import seed_store
 from .store import Store
 from .tools import ALL_TOOLS, ToolContext, ToolError, call_tool
@@ -29,6 +32,13 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
     store = Store(path)
     if seed and not store.list_patients():
         seed_store(store)
+    for plan in load_guidelines():
+        if store.get_care_plan(plan.id) is None:
+            store.add_care_plan(plan)
+
+    guideline_index = GuidelineIndex()
+    for plan in store.list_care_plans():
+        guideline_index.add(plan.id, plan.title, plan.source, plan.body)
 
     app = FastAPI(
         title="Clinical Agent Reliability Lab",
@@ -71,6 +81,23 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
     @app.get("/audit")
     def audit(limit: int = 50) -> dict[str, list[dict[str, object]]]:
         return {"entries": store.list_audit(limit=max(1, min(limit, 200)))}
+
+    @app.get("/evaluation/metrics")
+    def evaluation_metrics() -> dict[str, object]:
+        return evaluate_corpus(guideline_index)
+
+    @app.get("/evaluation/queries")
+    def evaluation_queries() -> dict[str, list[dict[str, object]]]:
+        return {
+            "queries": [
+                {
+                    "query": q.query,
+                    "expected_guideline_ids": list(q.expected_guideline_ids),
+                    "should_abstain": q.should_abstain,
+                }
+                for q in DEFAULT_EVAL_QUERIES
+            ]
+        }
 
     return app
 
