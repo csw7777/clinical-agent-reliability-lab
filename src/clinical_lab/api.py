@@ -17,6 +17,7 @@ from .evaluation import (
 )
 from .guidelines import load_guidelines
 from .labels import CITATION_LABELS, label_coverage
+from .redaction import redact_audit_entry
 from .retrieval import GuidelineIndex
 from .seed import seed_store
 from .store import Store
@@ -87,7 +88,8 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
 
     @app.get("/audit")
     def audit(limit: int = 50) -> dict[str, list[dict[str, object]]]:
-        return {"entries": store.list_audit(limit=max(1, min(limit, 200)))}
+        entries = store.list_audit(limit=max(1, min(limit, 200)))
+        return {"entries": [redact_audit_entry(entry) for entry in entries]}
 
     @app.get("/evaluation/metrics")
     def evaluation_metrics() -> dict[str, object]:
