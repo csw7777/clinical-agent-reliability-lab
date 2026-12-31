@@ -9,8 +9,10 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .encounters import build_encounters, corpus_statistics
 from .evaluation import DEFAULT_EVAL_QUERIES, evaluate_corpus
 from .guidelines import load_guidelines
+from .labels import CITATION_LABELS, label_coverage
 from .retrieval import GuidelineIndex
 from .seed import seed_store
 from .store import Store
@@ -97,6 +99,30 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
                 }
                 for q in DEFAULT_EVAL_QUERIES
             ]
+        }
+
+    @app.get("/corpus/statistics")
+    def corpus_statistics_endpoint() -> dict[str, object]:
+        _, encounters = build_encounters(count=120)
+        return corpus_statistics(encounters)
+
+    @app.get("/evaluation/labels")
+    def evaluation_labels() -> dict[str, object]:
+        return {
+            "coverage": label_coverage(),
+            "labels": [
+                {
+                    "query": label.query,
+                    "supporting_guideline_ids": list(
+                        label.supporting_guideline_ids
+                    ),
+                    "forbidden_guideline_ids": list(
+                        label.forbidden_guideline_ids
+                    ),
+                    "should_abstain": label.should_abstain,
+                }
+                for label in CITATION_LABELS
+            ],
         }
 
     return app
