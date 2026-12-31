@@ -10,7 +10,11 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from .encounters import build_encounters, corpus_statistics
-from .evaluation import DEFAULT_EVAL_QUERIES, evaluate_corpus
+from .evaluation import (
+    DEFAULT_EVAL_QUERIES,
+    evaluate_corpus,
+    evaluate_with_corpus_stress,
+)
 from .guidelines import load_guidelines
 from .labels import CITATION_LABELS, label_coverage
 from .retrieval import GuidelineIndex
@@ -105,6 +109,11 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
     def corpus_statistics_endpoint() -> dict[str, object]:
         _, encounters = build_encounters(count=120)
         return corpus_statistics(encounters)
+
+    @app.get("/evaluation/stress-report")
+    def evaluation_stress_report() -> dict[str, object]:
+        _, encounters = build_encounters(count=120)
+        return evaluate_with_corpus_stress(guideline_index, encounters)
 
     @app.get("/evaluation/labels")
     def evaluation_labels() -> dict[str, object]:

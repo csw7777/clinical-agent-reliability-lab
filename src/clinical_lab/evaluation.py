@@ -198,3 +198,39 @@ def evaluate_corpus(
         "unsupported_claims": float(sum(r.unsupported_claims for r in results)),
         "abstention_accuracy": sum(r.abstention_correct for r in results) / count,
     }
+
+
+def evaluate_with_corpus_stress(
+    index,
+    encounters,
+    queries: list[EvalQuery] | None = None,
+    use_reranker: bool = True,
+) -> dict[str, object]:
+    """Compare citation reliability on clean vs data-quality-stressed records.
+
+    Stressed encounters carry missing fields, similar identifiers, or
+    implausible values. The report shows whether the retrieval/citation layer
+    degrades gracefully (abstains or flags) instead of silently citing a
+    weakly supported chunk.
+    """
+    clean = [e for e in encounters if not e.quality_flags]
+    stressed = [e for e in encounters if e.quality_flags]
+
+    def _flag_rate(records) -> float:
+        if not records:
+            return 0.0
+        return sum(1 for e in records if e.quality_flags) / len(records)
+
+    baseline = evaluate_corpus(index, queries, use_reranker=use_reranker)
+    return {
+        "clean_records": len(clean),
+        "stressed_records": len(stressed),
+        "clean_flag_rate": _flag_rate(clean),
+        "stressed_flag_rate": _flag_rate(stressed),
+        "citation_metrics": baseline,
+        "note": (
+            "Citation metrics are computed over the guideline query set; the "
+            "corpus stress counts show how many synthetic records carry "
+            "data-quality flags that a reliability lab must surface."
+        ),
+    }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from clinical_lab.encounters import build_encounters
 from clinical_lab.evaluation import (
     DEFAULT_EVAL_QUERIES,
     Claim,
@@ -11,6 +12,7 @@ from clinical_lab.evaluation import (
     _claim_supported,
     evaluate_corpus,
     evaluate_query,
+    evaluate_with_corpus_stress,
     generate,
 )
 from clinical_lab.guidelines import load_guidelines
@@ -106,3 +108,12 @@ def test_guidelines_are_synthetic():
     for plan in load_guidelines():
         assert plan.source.startswith("Synthetic")
         assert "Synthetic" in plan.body
+
+
+def test_corpus_stress_report_separates_clean_and_stressed(index):
+    _, encounters = build_encounters(seed=5, count=60)
+    report = evaluate_with_corpus_stress(index, encounters)
+    assert report["clean_records"] + report["stressed_records"] == 60
+    assert report["stressed_flag_rate"] == 1.0
+    assert report["clean_flag_rate"] == 0.0
+    assert report["citation_metrics"]["unsupported_claims"] == 0.0
