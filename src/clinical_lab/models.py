@@ -7,7 +7,7 @@ Nothing here represents real patients or real medical records.
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from enum import StrEnum
+from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
@@ -34,7 +34,7 @@ class Patient(BaseModel):
         return value.strip()
 
 
-class ObservationStatus(StrEnum):
+class ObservationStatus(str, Enum):
     FINAL = "final"
     PRELIMINARY = "preliminary"
     UNKNOWN = "unknown"
@@ -60,7 +60,7 @@ class Observation(BaseModel):
         return value
 
 
-class AppointmentStatus(StrEnum):
+class AppointmentStatus(str, Enum):
     BOOKED = "booked"
     CANCELLED = "cancelled"
     COMPLETED = "completed"
