@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from clinical_lab.faults import FaultSpec, FaultyStore, InjectedFaultError
+from clinical_lab.faults import (
+    FAULT_CATALOGUE,
+    FaultSpec,
+    FaultyStore,
+    InjectedFaultError,
+)
 from clinical_lab.seed import build_seed
 from clinical_lab.store import Store
 from clinical_lab.workflows import run_lab_summary
@@ -44,3 +49,49 @@ def test_fault_records_trigger(store):
     with pytest.raises(InjectedFaultError):
         faulty.list_observations("pat-000000")
     assert "list_observations" in faulty.triggered
+
+
+def test_fault_catalogue_has_twenty_scenarios():
+    assert len(FAULT_CATALOGUE) == 20
+    operations = {operation for operation, _ in FAULT_CATALOGUE}
+    assert operations >= {
+        "get_patient",
+        "list_observations",
+        "list_care_plans",
+        "add_appointment",
+        "get_appointment_by_idempotency_key",
+        "record_audit",
+        "list_audit",
+    }
+
+
+@pytest.mark.parametrize(("operation", "message"), FAULT_CATALOGUE)
+def test_every_catalogue_fault_is_injectable(store, operation, message):
+    faulty = FaultyStore(store, [FaultSpec(operation, message)])
+    method = getattr(faulty, operation)
+    with pytest.raises(InjectedFaultError):
+        if operation in ("get_patient",):
+            method("pat-000000")
+        elif operation in ("list_observations",):
+            method("pat-000000")
+        elif operation in ("list_care_plans", "list_audit"):
+            method()
+        elif operation in ("get_appointment_by_idempotency_key",):
+            method("key-00000001")
+        elif operation in ("record_audit",):
+            method("actor", "action", "type", "id", "2026-01-01T00:00:00+00:00")
+        elif operation in ("add_appointment",):
+            from datetime import datetime, timedelta, timezone
+
+            from clinical_lab.models import Appointment, AppointmentStatus
+
+            method(
+                Appointment(
+                    id="apt-000001",
+                    patient_id="pat-000000",
+                    status=AppointmentStatus.BOOKED,
+                    starts_at=datetime.now(timezone.utc) + timedelta(days=1),
+                    reason="Synthetic",
+                )
+            )
+    assert operation in faulty.triggered

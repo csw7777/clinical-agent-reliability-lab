@@ -69,3 +69,30 @@ class FaultyStore:
     def list_audit(self, limit: int = 200) -> list[dict[str, object]]:
         self._maybe_fail("list_audit")
         return self._store.list_audit(limit=limit)
+
+
+# The W07 fault catalogue: 20 reproducible scenarios spanning read failures,
+# write failures, audit failures, and empty-result conditions. Each entry is
+# (operation, message) so a test can inject it deterministically.
+FAULT_CATALOGUE: list[tuple[str, str]] = [
+    ("get_patient", "patient lookup unavailable"),
+    ("get_patient", "patient lookup timeout"),
+    ("list_observations", "observation store unavailable"),
+    ("list_observations", "observation query timeout"),
+    ("list_care_plans", "guideline store unavailable"),
+    ("list_care_plans", "guideline query timeout"),
+    ("add_appointment", "appointment write rejected"),
+    ("add_appointment", "appointment write timeout"),
+    ("get_appointment_by_idempotency_key", "idempotency lookup unavailable"),
+    ("get_appointment_by_idempotency_key", "idempotency lookup timeout"),
+    ("record_audit", "audit write rejected"),
+    ("record_audit", "audit write timeout"),
+    ("list_audit", "audit read unavailable"),
+    ("list_audit", "audit read timeout"),
+    ("get_patient", "patient store corrupted"),
+    ("list_observations", "observation store corrupted"),
+    ("add_appointment", "appointment constraint violation"),
+    ("record_audit", "audit store corrupted"),
+    ("get_patient", "patient store locked"),
+    ("list_observations", "observation store locked"),
+]
