@@ -21,6 +21,7 @@ from .retrieval import GuidelineIndex
 from .seed import seed_store
 from .store import Store
 from .tools import ALL_TOOLS, ToolContext, ToolError, call_tool
+from .workflows import run_guideline_qa, run_lab_summary
 
 
 class ToolCallRequest(BaseModel):
@@ -131,6 +132,28 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
                     "should_abstain": label.should_abstain,
                 }
                 for label in CITATION_LABELS
+            ],
+        }
+
+    @app.get("/workflows/lab-summary/{patient_id}")
+    def workflow_lab_summary(patient_id: str) -> dict[str, object]:
+        result = run_lab_summary(store, patient_id)
+        return {
+            "ok": result.ok,
+            "output": result.output,
+            "trajectory": [
+                {"name": s.name, "status": s.status} for s in result.trajectory
+            ],
+        }
+
+    @app.get("/workflows/guideline-qa")
+    def workflow_guideline_qa(question: str) -> dict[str, object]:
+        result = run_guideline_qa(guideline_index, question)
+        return {
+            "ok": result.ok,
+            "output": result.output,
+            "trajectory": [
+                {"name": s.name, "status": s.status} for s in result.trajectory
             ],
         }
 
