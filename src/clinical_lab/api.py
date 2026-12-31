@@ -17,6 +17,7 @@ from .evaluation import (
 )
 from .guidelines import load_guidelines
 from .labels import CITATION_LABELS, label_coverage
+from .metrics import build_report, measure_workflow_latency
 from .redaction import redact_audit_entry
 from .retrieval import GuidelineIndex
 from .seed import seed_store
@@ -157,6 +158,28 @@ def create_app(database_path: str | None = None, seed: bool = True) -> FastAPI:
             "trajectory": [
                 {"name": s.name, "status": s.status} for s in result.trajectory
             ],
+        }
+
+    @app.get("/metrics/report")
+    def metrics_report() -> dict[str, object]:
+        _, encounters = build_encounters(count=120)
+        workflow_results = [run_lab_summary(store, "pat-000000")]
+        samples = measure_workflow_latency(
+            lambda: run_lab_summary(store, "pat-000000"), repeats=20
+        )
+        report = build_report(
+            guideline_index,
+            workflow_results,
+            encounters=len(encounters),
+            observations=corpus_statistics(encounters)["observations"],
+            guidelines=len(load_guidelines()),
+            latency_samples=samples,
+        )
+        return {
+            "task": report.task,
+            "citation": report.citation,
+            "latency": report.latency,
+            "token_cost": report.token_cost,
         }
 
     return app
