@@ -199,7 +199,22 @@ class ScheduleAppointment(Tool):
             reason=payload.reason,
             idempotency_key=payload.idempotency_key,
         )
-        self.store.add_appointment(appointment)
+        try:
+            self.store.add_appointment(appointment)
+        except Exception:
+            # A concurrent request with the same idempotency key may have won
+            # the unique-constraint race. Return the stored appointment so the
+            # call stays idempotent instead of surfacing a raw integrity error.
+            existing = self.store.get_appointment_by_idempotency_key(
+                payload.idempotency_key
+            )
+            if existing is not None:
+                self._audit(context, "appointment", existing.id)
+                return {
+                    "appointment": existing.model_dump(mode="json"),
+                    "idempotent_replay": True,
+                }
+            raise
         self._audit(context, "appointment", appointment.id)
         return {
             "appointment": appointment.model_dump(mode="json"),

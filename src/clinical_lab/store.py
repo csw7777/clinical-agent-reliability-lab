@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -66,18 +67,22 @@ class Store:
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(SCHEMA)
         self._conn.commit()
+        # SQLite connections are not safe for concurrent use; serialise all
+        # access so multi-threaded callers cannot interleave statements.
+        self._lock = threading.RLock()
 
     def close(self) -> None:
         self._conn.close()
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        try:
-            yield self._conn
-            self._conn.commit()
-        except Exception:
-            self._conn.rollback()
-            raise
+        with self._lock:
+            try:
+                yield self._conn
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
 
     # -- patients ---------------------------------------------------------
 
@@ -91,9 +96,10 @@ class Store:
             )
 
     def get_patient(self, patient_id: str) -> Patient | None:
-        row = self._conn.execute(
-            "SELECT * FROM patients WHERE id = ?", (patient_id,)
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM patients WHERE id = ?", (patient_id,)
+            ).fetchone()
         if row is None:
             return None
         return Patient(
@@ -105,7 +111,10 @@ class Store:
         )
 
     def list_patients(self) -> list[Patient]:
-        rows = self._conn.execute("SELECT * FROM patients ORDER BY id").fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM patients ORDER BY id"
+            ).fetchall()
         return [
             Patient(
                 id=r["id"], name=r["name"], birth_date=r["birth_date"],
@@ -132,11 +141,12 @@ class Store:
     def list_observations(
         self, patient_id: str, limit: int = 100
     ) -> list[Observation]:
-        rows = self._conn.execute(
-            "SELECT * FROM observations WHERE patient_id = ? "
-            "ORDER BY effective_datetime DESC LIMIT ?",
-            (patient_id, limit),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM observations WHERE patient_id = ? "
+                "ORDER BY effective_datetime DESC LIMIT ?",
+                (patient_id, limit),
+            ).fetchall()
         from datetime import datetime
 
         return [
@@ -168,9 +178,10 @@ class Store:
     ) -> Appointment | None:
         from datetime import datetime
 
-        row = self._conn.execute(
-            "SELECT * FROM appointments WHERE idempotency_key = ?", (key,)
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM appointments WHERE idempotency_key = ?", (key,)
+            ).fetchone()
         if row is None:
             return None
         return Appointment(
@@ -182,10 +193,11 @@ class Store:
     def list_appointments(self, patient_id: str) -> list[Appointment]:
         from datetime import datetime
 
-        rows = self._conn.execute(
-            "SELECT * FROM appointments WHERE patient_id = ? ORDER BY starts_at",
-            (patient_id,),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM appointments WHERE patient_id = ? ORDER BY starts_at",
+                (patient_id,),
+            ).fetchall()
         return [
             Appointment(
                 id=r["id"], patient_id=r["patient_id"], status=r["status"],
@@ -206,16 +218,20 @@ class Store:
             )
 
     def list_care_plans(self) -> list[CarePlan]:
-        rows = self._conn.execute("SELECT * FROM care_plans ORDER BY id").fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM care_plans ORDER BY id"
+            ).fetchall()
         return [
             CarePlan(id=r["id"], title=r["title"], body=r["body"], source=r["source"])
             for r in rows
         ]
 
     def get_care_plan(self, plan_id: str) -> CarePlan | None:
-        row = self._conn.execute(
-            "SELECT * FROM care_plans WHERE id = ?", (plan_id,)
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM care_plans WHERE id = ?", (plan_id,)
+            ).fetchone()
         if row is None:
             return None
         return CarePlan(
@@ -236,7 +252,8 @@ class Store:
             )
 
     def list_audit(self, limit: int = 200) -> list[dict[str, object]]:
-        rows = self._conn.execute(
-            "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
         return [dict(r) for r in rows]
