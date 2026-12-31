@@ -45,6 +45,16 @@ python -m venv .venv
 .venv/bin/pytest
 ```
 
+## One-command demo
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8010/health and http://localhost:8010/metrics/report.
+The compose file relaxes seccomp because the default profile blocks the
+`clone()` syscall that some Python thread-pool runtimes need to start.
+
 ## License
 
 MIT

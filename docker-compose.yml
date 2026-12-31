@@ -1,0 +1,13 @@
+services:
+  clinical-lab:
+    build: .
+    image: clinical-agent-reliability-lab:demo
+    ports:
+      - "8010:8000"
+    # The default seccomp profile blocks the clone() syscall some Python
+    # thread-pool runtimes need; unconfined seccomp lets the demo start on
+    # hosts with a restrictive default profile.
+    security_opt:
+      - seccomp=unconfined
+    environment:
+      - UVICORN_WORKERS=1
